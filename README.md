@@ -202,51 +202,43 @@ flutter build ios --release      # 或 flutter build ipa --release
 
 ---
 
-## 6. 应用内自动更新（GitHub）
+## 6. 应用内自动更新（GitHub Release）
 
-App 右上角有「检查更新」图标，点它会请求仓库里的 `update.json`，比对本机版本号，有新版本就弹窗提示下载并跳转系统安装。以后你只在仓库里更新 APK 和 `update.json`，其他人打开 App 点一下就能更新。
+App 右上角「检查更新」会请求固定地址 `latest` Release 里的 `update.json`，比对本机版本号，有新版本就弹窗下载并跳系统安装。以后你只更新这个 `latest` Release 里的两个文件，其他人点一下就能更新。
 
-### 一次性配置（GitHub）
+> 为什么不用 raw 地址：`raw.githubusercontent.com` 在国内被墙（SSL 重置），部分 VPN 也访问不了；而 GitHub Release 下载走 `objects.githubusercontent.com`，实测可用。所以 `update.json` 和 APK 都放 Release 资产上，URL 固定不变。
 
-1. 在 `github.com/Willow0430/wuge` 仓库根目录放一个 `update.json`（格式见下）。
-2. 把 APK 作为 **Release 附件** 上传（比 raw 稳定）：
-   仓库页右侧 **Releases → Create a new release** → 填 Tag（如 `v1.0.1`）→ 上传 `wuge-release.apk` → **Publish release**。发布后 APK 地址形如：
-   `https://github.com/Willow0430/wuge/releases/download/v1.0.1/wuge-release.apk`
-3. `update.json` 里的 `url` 填上面这个 Release 地址。
-4. `lib/services/update_service.dart` 里的 `updateUrl` 已配成你的仓库：
-   `https://raw.githubusercontent.com/Willow0430/wuge/main/update.json`（默认分支为 `main`，如用 `master` 请自行改）。
+### 当前配置（已就绪）
 
-### ⚠️ 国内网络（重要）
-
-GitHub 的 raw / Release 下载在国内经常被墙或极慢，**78MB 的 APK 大概率下不动**。如果别人点「检查更新」一直失败，改用 Gitee 码云（国内快、免费、流程相同）：
-
-1. 注册 [gitee.com](https://gitee.com)，建公开仓库（如 `wuge-update`），把 `update.json` 和 `wuge-release.apk` 传到仓库根目录。
-2. 改 `lib/services/update_service.dart` 顶部 `updateUrl` 为：
-   `https://gitee.com/<用户名>/wuge-update/raw/master/update.json`
-3. 重新 `flutter build apk --release` 出包再发。
+- 仓库：`github.com/Willow0430/wuge`（代码在 `main` 分支）
+- `latest` Release：挂着 `wuge-release.apk` + `update.json` 两个资产
+- App 检查地址（`lib/services/update_service.dart` 里写死）：
+  `https://github.com/Willow0430/wuge/releases/download/latest/update.json`
 
 ### `update.json` 格式
 
 ```json
 {
-  "version": "1.0.1",
-  "build": 2,
-  "url": "https://github.com/Willow0430/wuge/releases/download/v1.0.1/wuge-release.apk",
-  "note": "1. 修复路线问题\n2. 新增XX"
+  "version": "1.0.0",
+  "build": 1,
+  "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
+  "note": "首个可用版本"
 }
 ```
 
 - `build` 要和 `pubspec.yaml` 的 `version: x.y.z+build` 里的 build 号一致（当前是 1）。发新版时 build 号 +1。
-- `url` 是 APK 的下载直链。
+- `url` 固定指向 `latest` 的 APK，**不用改**。
 
 ### 每次发新版流程
 
 1. 改 `pubspec.yaml` 的 `version`，build 号 +1（如 `1.0.1+2`）。
 2. `flutter build apk --release` 出新 APK。
-3. 新建一个 Release 上传新 APK（或覆盖旧文件），并更新 `update.json` 的 `build`/`url`/`note`。
+3. 到 GitHub 仓库 **Releases → 编辑 `latest`**：
+   - 删掉旧的 `wuge-release.apk` 和 `update.json` 两个资产；
+   - 上传新的 `wuge-release.apk` 和新的 `update.json`（`version`/`build` 改成新值）。
 4. 其他人下次打开 App 点「检查更新」即可看到并更新。
 
-> 注意：Android 首次安装需允许「安装未知来源应用」；App 内更新下载完成后会跳系统安装页，点「安装」完成更新。若 GitHub/Gitee 的大文件下载都不稳定，可把 APK 传到阿里云 OSS / 腾讯云 COS 拿到稳定直链，再把 `update.json` 里的 `url` 换成 OSS 地址即可。
+> 注意：Android 首次安装需允许「安装未知来源应用」；App 内更新下载完成后会跳系统安装页，点「安装」完成更新。若以后 GitHub 下载在国内仍不稳定，可把 APK + update.json 改传到 Gitee 码云或阿里云 OSS / 腾讯云 COS，拿到稳定直链后改 `update_service.dart` 的 `updateUrl` 即可。
 
 ---
 
