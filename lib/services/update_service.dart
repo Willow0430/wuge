@@ -22,24 +22,26 @@ class UpdateInfo {
 
 /// 应用内自动更新服务。
 ///
-/// 更新信息 JSON 放在 GitHub 仓库里，格式：
+/// 更新信息 JSON 放在 GitHub Release 的 `latest` tag 里，App 每次检查：
+///   https://github.com/Willow0430/wuge/releases/download/latest/update.json
+/// 该 Release 同时挂着 APK（`wuge-release.apk`），update.json 里的 url 指向它。
+/// （raw.githubusercontent.com 国内被墙，走 Release 资产更稳。）
+///
 /// ```json
 /// {
-///   "version": "1.0.1",
-///   "build": 2,
-///   "url": "https://github.com/Willow0430/wuge/releases/download/v1.0.1/wuge-release.apk",
-///   "note": "1. 修复 xxx\n2. 新增 yyy"
+///   "version": "1.0.0",
+///   "build": 1,
+///   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
+///   "note": "首个可用版本"
 /// }
 /// ```
-/// `update.json` 走 raw 地址，APK 建议用 GitHub Release 附件（比 raw 稳定）。
 ///
-/// ⚠️ 国内网络：raw.githubusercontent.com / github.com 常被墙或极慢，
-/// 78MB 的 APK 很可能下不动。若别人点「检查更新」一直失败，改用 Gitee 码云
-/// （把 update.json 和 APK 放 Gitee 公开仓库，再把下面 updateUrl 换成 Gitee raw 地址）。
+/// 发新版：改 pubspec 的 version（build 号 +1）→ build APK → 在 GitHub 的
+/// `latest` Release 里删掉旧 apk/update.json，上传新两个文件即可（URL 不变）。
 class UpdateService {
-  /// 改成你自己的 GitHub 仓库 update.json 的 raw 地址。
+  /// 固定指向 `latest` Release 里的 update.json。
   static const String updateUrl =
-      'https://raw.githubusercontent.com/Willow0430/wuge/main/update.json';
+      'https://github.com/Willow0430/wuge/releases/download/latest/update.json';
 
   static const MethodChannel _channel = MethodChannel('com.wuge.app/installer');
 
