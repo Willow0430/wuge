@@ -53,12 +53,27 @@ class RecognizedItem {
   bool get matched => shelfId != null;
 }
 
-final _hiveRe = RegExp(r'(\d+)\s*号?\s*丰巢');
-final _postalRe = RegExp(r'(\d+)\s*[-－—]\s*(\d+)\s*[-－—]\s*(\d+)');
+/// 数字组之间的分隔符：中英文连字符、点、下划线、空格等（OCR 常把 - 认成这些）。
+const _sep = r'[\s\-－—–·•.、＿_~～]+';
+
+final _hiveRe = RegExp(r'(\d+)\s*[号#]?\s*丰巢[柜格口]*');
+final _postalRe = RegExp(r'(\d+)' + _sep + r'(\d+)' + _sep + r'(\d+)');
+
+/// 全角数字 → 半角（OCR 可能输出 ３１ 而不是 31）。
+String _normalize(String s) {
+  const full = '０１２３４５６７８９';
+  const half = '0123456789';
+  final sb = StringBuffer();
+  for (final ch in s.split('')) {
+    final i = full.indexOf(ch);
+    sb.write(i >= 0 ? half[i] : ch);
+  }
+  return sb.toString();
+}
 
 /// 解析单行文本。未识别返回 null。
 ParsedItem? parseLine(String line) {
-  final t = line.trim();
+  final t = _normalize(line).trim();
   if (t.isEmpty) return null;
 
   // 1) 丰巢

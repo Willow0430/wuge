@@ -258,7 +258,7 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('物格 · 驿站取件'),
+        title: const Text('物格 沈阳建筑'),
         actions: [
           IconButton(
             icon: const Icon(Icons.system_update_alt),
@@ -279,14 +279,6 @@ class _HomePageState extends State<HomePage> {
       ),
       body: Column(
         children: [
-          if (!map.calibrated)
-            Container(
-              width: double.infinity,
-              color: Theme.of(context).colorScheme.tertiaryContainer,
-              padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 12),
-              child: const Text('地图校准中，距离仅供参考',
-                  style: TextStyle(fontSize: 12)),
-            ),
           Expanded(
             child: MapView(
               map: map,
