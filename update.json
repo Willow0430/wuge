@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "build": 1,
+  "version": "1.0.1",
+  "build": 2,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "首个可用版本"
+  "note": "修复右侧建筑寻路；改进 OCR 识别准确率"
 }
