@@ -91,17 +91,23 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
     }
     final shelf = widget.map.shelfById(r.shelfId!);
     final label = shelf?.label ?? r.shelfId!;
-    final typeLabel = r.item.type.label;
+    final it = r.item;
+
+    // 位置（多少号）：区域类型显示「京东区/顺丰区」，否则显示「货架 X」。
+    final location = it.type == ParcelType.area ? '${it.company}区' : '货架 $label';
+
+    // 详情：快递公司 + 层数 + 取件码（快递号）。
     final details = <String>[];
-    if (r.item.layer != null && r.item.layer!.isNotEmpty) {
-      details.add('层 ${r.item.layer}');
+    if (it.company != null && it.company!.isNotEmpty) {
+      details.add(it.company!);
     }
-    if (r.item.pickupCode != null && r.item.pickupCode!.isNotEmpty) {
-      details.add('取件号 ${r.item.pickupCode}');
+    if (it.layer != null && it.layer!.isNotEmpty) {
+      details.add('第 ${it.layer} 层');
     }
-    if (r.item.company != null && r.item.company!.isNotEmpty) {
-      details.add(r.item.company!);
+    if (it.pickupCode != null && it.pickupCode!.isNotEmpty) {
+      details.add('取件码 ${it.pickupCode}');
     }
+
     final selected = _selected.contains(i);
     return Card(
       child: CheckboxListTile(
@@ -115,8 +121,8 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
             }
           });
         },
-        title: Text('$typeLabel · 货架 $label'),
-        subtitle: Text(details.join('  ')),
+        title: Text(location),
+        subtitle: Text(details.join(' · ')),
         secondary: Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
       ),
     );
