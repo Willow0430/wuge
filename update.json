@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
-  "build": 2,
+  "version": "1.0.2",
+  "build": 3,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "修复右侧建筑寻路；改进 OCR 识别准确率"
+  "note": "取件信息改为关键词识别，结果页清晰显示位置、快递公司、取件码"
 }
