@@ -19,11 +19,48 @@ void main() {
       expect(o.shelfType, 'hive');
       expect(o.location, '建筑大学服务中心南侧');
       expect(o.cabinetName, '丰巢');
-      expect(o.carrier, '中通');
+      expect(o.carrier, isNull); // 不再提取快递公司
       expect(o.trackingNumber, '79167208939596');
       expect(o.deliveryStatus, '待取件');
       expect(o.confirmationRequired, false);
       expect(orders.first.shelfId, '22');
+    });
+  });
+
+  group('去向由柜机 / 位置决定（不按快递公司）', () {
+    test('丰巢 → hive', () {
+      final o = recognizeText('取件码 123456，请到丰巢柜取件', _map()).first.order;
+      expect(o.shelfType, 'hive');
+      expect(o.cabinetName, '丰巢');
+    });
+
+    test('邮政快递放到丰巢 → 也按丰巢(hive)，不按邮政', () {
+      final o = recognizeText('邮政快递 取件码 123456，请到丰巢柜15取件', _map()).first.order;
+      expect(o.cabinetName, '丰巢');
+      expect(o.shelfType, 'hive');
+      expect(o.shelfNumber, 15);
+    });
+
+    test('七舍菜鸟驿站 → postal', () {
+      final r = recognizeText('七舍菜鸟驿站 取件码 31-3-8437', _map()).first;
+      expect(r.order.cabinetName, '菜鸟驿站');
+      expect(r.order.shelfType, 'postal');
+      expect(r.order.shelfNumber, 31);
+      expect(r.shelfId, '内31');
+    });
+
+    test('京东 → 京东区(area)', () {
+      final r = recognizeText('京东快递 取件码 1234', _map()).first;
+      expect(r.order.cabinetName, '京东');
+      expect(r.order.shelfType, 'area');
+      expect(r.shelfId, '京东');
+    });
+
+    test('顺丰 → 顺丰区(area)', () {
+      final r = recognizeText('顺丰速运 取货码 5678', _map()).first;
+      expect(r.order.cabinetName, '顺丰');
+      expect(r.order.shelfType, 'area');
+      expect(r.shelfId, '顺丰');
     });
   });
 
@@ -61,22 +98,6 @@ void main() {
       final o = recognizeText('取件码 31-3-8437', _map()).first.order;
       expect(o.shelfNumber, 31);
       expect(o.shelfType, 'postal');
-    });
-  });
-
-  group('快递公司与柜机区分', () {
-    test('京东 → area', () {
-      final r = recognizeText('京东快递 取件码 1234', _map()).first;
-      expect(r.order.carrier, '京东');
-      expect(r.order.shelfType, 'area');
-      expect(r.shelfId, '京东');
-    });
-
-    test('顺丰 → area', () {
-      final r = recognizeText('顺丰速运 取货码 5678', _map()).first;
-      expect(r.order.carrier, '顺丰');
-      expect(r.order.shelfType, 'area');
-      expect(r.shelfId, '顺丰');
     });
   });
 

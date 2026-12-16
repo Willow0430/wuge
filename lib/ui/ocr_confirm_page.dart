@@ -78,7 +78,6 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
         id: 'ocr_${DateTime.now().microsecondsSinceEpoch}_$i',
         shelfId: r.shelfId!,
         pickupCode: o.pickupCode,
-        carrier: o.carrier,
         cabinetName: o.cabinetName,
         location: o.location,
       ));
@@ -102,12 +101,12 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
     });
   }
 
-  /// 编辑一条订单：改取件码 / 货架号 / 快递公司，保存后重新匹配货架。
+  /// 编辑一条订单：改取件码 / 货架号 / 柜机位置，保存后重新匹配货架。
   Future<void> _edit(int i) async {
     final o = _orders[i].order;
     final code = TextEditingController(text: o.pickupCode ?? '');
     final shelf = TextEditingController(text: o.shelfNumber?.toString() ?? '');
-    final carrier = TextEditingController(text: o.carrier ?? '');
+    final cabinet = TextEditingController(text: o.cabinetName ?? '');
 
     final r = await showDialog<(String, String, String)>(
       context: context,
@@ -126,8 +125,11 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
               keyboardType: TextInputType.number,
             ),
             TextField(
-              controller: carrier,
-              decoration: const InputDecoration(labelText: '快递公司'),
+              controller: cabinet,
+              decoration: const InputDecoration(
+                labelText: '柜机 / 位置',
+                helperText: '如：丰巢、菜鸟驿站、京东、顺丰',
+              ),
             ),
           ],
         ),
@@ -137,8 +139,8 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
             child: const Text('取消'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(
-                ctx, (code.text, shelf.text, carrier.text)),
+            onPressed: () =>
+                Navigator.pop(ctx, (code.text, shelf.text, cabinet.text)),
             child: const Text('保存'),
           ),
         ],
@@ -148,16 +150,15 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
 
     final newCode = r.$1.trim().isEmpty ? null : r.$1.trim();
     final newShelf = int.tryParse(r.$2.trim());
-    final newCarrier = r.$3.trim().isEmpty ? null : r.$3.trim();
-    final newType = _shelfTypeFor(newCarrier, o.shelfType);
+    final newCabinet = r.$3.trim().isEmpty ? null : r.$3.trim();
+    final newType = _shelfTypeFor(newCabinet, o.shelfType);
 
     final newOrder = OrderInfo(
       pickupCode: newCode,
       shelfNumber: newShelf,
       shelfType: newType,
       location: o.location,
-      cabinetName: o.cabinetName,
-      carrier: newCarrier,
+      cabinetName: newCabinet,
       trackingNumber: o.trackingNumber,
       deliveryStatus: o.deliveryStatus,
       confirmationRequired:
@@ -165,14 +166,15 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
       source: o.source,
     );
     setState(() {
-      _orders[i] = RecognizedOrder(newOrder, matchShelfId(newOrder, widget.map));
+      _orders[i] =
+          RecognizedOrder(newOrder, matchShelfId(newOrder, widget.map));
     });
   }
 
   Future<void> _manualAdd() async {
     final code = TextEditingController();
     final shelf = TextEditingController();
-    final carrier = TextEditingController();
+    final cabinet = TextEditingController();
 
     final r = await showDialog<(String, String, String)>(
       context: context,
@@ -191,8 +193,11 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
               decoration: const InputDecoration(labelText: '取件码'),
             ),
             TextField(
-              controller: carrier,
-              decoration: const InputDecoration(labelText: '快递公司'),
+              controller: cabinet,
+              decoration: const InputDecoration(
+                labelText: '柜机 / 位置',
+                helperText: '如：丰巢、菜鸟驿站、京东、顺丰',
+              ),
             ),
           ],
         ),
@@ -203,7 +208,7 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
           ),
           FilledButton(
             onPressed: () =>
-                Navigator.pop(ctx, (code.text, shelf.text, carrier.text)),
+                Navigator.pop(ctx, (code.text, shelf.text, cabinet.text)),
             child: const Text('添加'),
           ),
         ],
@@ -213,14 +218,14 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
 
     final newShelf = int.tryParse(r.$1.trim());
     final newCode = r.$2.trim().isEmpty ? null : r.$2.trim();
-    final newCarrier = r.$3.trim().isEmpty ? null : r.$3.trim();
-    final newType = _shelfTypeFor(newCarrier, null);
+    final newCabinet = r.$3.trim().isEmpty ? null : r.$3.trim();
+    final newType = _shelfTypeFor(newCabinet, null);
 
     final order = OrderInfo(
       pickupCode: newCode,
       shelfNumber: newShelf,
       shelfType: newType,
-      carrier: newCarrier,
+      cabinetName: newCabinet,
       confirmationRequired:
           newCode == null || (newType != ShelfType.area && newShelf == null),
       source: '手动添加',
@@ -231,11 +236,11 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
     });
   }
 
-  /// 根据快递公司推导货架类型；京东/顺丰进专属区，其余沿用已有类型。
-  String _shelfTypeFor(String? carrier, String? fallback) {
-    if (carrier == '京东') return ShelfType.area;
-    if (carrier == '顺丰') return ShelfType.area;
-    if (carrier == '丰巢' || carrier == '蜂巢') return ShelfType.hive;
+  /// 根据柜机 / 位置推导货架类型（不按快递公司）。
+  String _shelfTypeFor(String? cabinet, String? fallback) {
+    if (cabinet == '丰巢' || cabinet == '蜂巢') return ShelfType.hive;
+    if (cabinet == '京东') return ShelfType.area;
+    if (cabinet == '顺丰') return ShelfType.area;
     return fallback ?? ShelfType.postal;
   }
 
@@ -247,17 +252,18 @@ class _OcrConfirmPageState extends State<OcrConfirmPage> {
     if (r.matched) {
       final shelf = widget.map.shelfById(r.shelfId!);
       final label = shelf?.label ?? r.shelfId!;
-      location = o.shelfType == ShelfType.area ? '${o.carrier}区' : '货架 $label';
+      location = o.shelfType == ShelfType.area
+          ? '${o.cabinetName ?? '区域'}区'
+          : '货架 $label';
     } else if (o.shelfNumber != null) {
       location = '货架 ${o.shelfNumber}（未匹配）';
     } else if (o.shelfType == ShelfType.area) {
-      location = '${o.carrier}区';
+      location = '${o.cabinetName}区';
     } else {
       location = '未识别位置';
     }
 
     final details = <String>[];
-    if (o.carrier != null && o.carrier!.isNotEmpty) details.add(o.carrier!);
     if (o.cabinetName != null && o.cabinetName!.isNotEmpty) {
       details.add(o.cabinetName!);
     }

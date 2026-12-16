@@ -8,8 +8,8 @@ import '../../models/station_map.dart';
 /// - shelf_number：货架编号（多少号位置）
 /// - shelf_type：hive（丰巢柜）/ postal（驿站货架）/ area（京东·顺丰区）
 /// - location：存放位置描述（如「建筑大学服务中心南侧」）
-/// - cabinet_name：柜机 / 存放类型（丰巢、菜鸟驿站、邮政…）
-/// - carrier：快递公司（中通、圆通、顺丰、京东…）
+/// - cabinet_name：柜机 / 位置类型（丰巢、菜鸟驿站、京东、顺丰…）
+/// - carrier：已弃用（不再提取快递公司，去向由柜机 / 位置决定）
 /// - tracking_number：物流单号（不参与路线规划）
 /// - delivery_status：送达状态（若图中存在）
 class OrderInfo {
@@ -73,14 +73,9 @@ const _codeKeywordFallback = '验证码';
 /// 物流单号关键词。
 const _trackingKeywords = ['快递单号', '物流单号', '运单号', '快递编号', '物流追踪'];
 
-/// 快递公司。
-const _carriers = [
-  '顺丰', '京东', '中通', '圆通', '申通', '韵达', '极兔', '百世',
-  '邮政', 'EMS', '德邦', '天天', '优速', '安能',
-];
-
-/// 柜机 / 存放类型。
-const _cabinets = ['丰巢', '蜂巢', '菜鸟驿站', '驿站', '快递柜', '智能柜', '邮政', '代收点'];
+/// 柜机 / 位置类型（决定去地图哪里，与快递公司无关）。
+/// 「菜鸟驿站 / 驿站」归室内邮政货架，「丰巢 / 蜂巢」归户外丰巢柜。
+const _cabinets = ['丰巢', '蜂巢', '菜鸟驿站', '驿站', '快递柜', '智能柜', '代收点', '京东', '顺丰'];
 
 /// 送达状态。
 const _statuses = ['待取件', '待领取', '已送达', '已签收', '已取件', '派送中', '已入库'];
@@ -203,7 +198,7 @@ String? _extractTrackingNumber(String t) {
 /// 清洗位置描述：去掉公司 / 柜机 / 快递等词与标点。
 String? _cleanLocation(String prefix) {
   var s = prefix;
-  for (final k in [..._carriers, ..._cabinets, '快递', '物流', '取件', '包裹']) {
+  for (final k in [..._cabinets, '快递', '物流', '取件', '包裹']) {
     s = s.replaceAll(k, ' ');
   }
   s = s.replaceAll(RegExp(r'[\s，,。．:：、·•—\-－＿_~～]+'), ' ');
@@ -211,20 +206,19 @@ String? _cleanLocation(String prefix) {
   return s.isEmpty ? null : s;
 }
 
-/// 确定货架类型。
-String _determineShelfType(String? carrier, String? cabinet) {
-  if (carrier == '京东') return ShelfType.area;
-  if (carrier == '顺丰') return ShelfType.area;
+/// 确定货架类型（按柜机 / 位置，不按快递公司）。
+String _determineShelfType(String? cabinet) {
   if (cabinet == '丰巢' || cabinet == '蜂巢') return ShelfType.hive;
+  if (cabinet == '京东') return ShelfType.area;
+  if (cabinet == '顺丰') return ShelfType.area;
   return ShelfType.postal;
 }
 
 /// 解析整段 OCR 文本（已按行拆好），返回所有订单。
 List<OrderInfo> _parseOrders(List<String> lines) {
   final t = lines.join('\n');
-  final carrier = _firstHit(t, _carriers);
   final cabinet = _firstHit(t, _cabinets);
-  final shelfType = _determineShelfType(carrier, cabinet);
+  final shelfType = _determineShelfType(cabinet);
   var shelf = _extractShelf(t);
   final tracking = _extractTrackingNumber(t);
   final status = _firstHit(t, _statuses);
@@ -247,7 +241,6 @@ List<OrderInfo> _parseOrders(List<String> lines) {
         shelfType: shelfType,
         location: shelf?.$2,
         cabinetName: cabinet,
-        carrier: carrier,
         trackingNumber: tracking,
         deliveryStatus: status,
         confirmationRequired:
@@ -256,8 +249,8 @@ List<OrderInfo> _parseOrders(List<String> lines) {
       );
 
   if (codes.isEmpty) {
-    // 没有取件码，但能定位（有货架号 / 公司 / 柜机）时仍生成一条，交由用户补码。
-    if (shelf == null && carrier == null && cabinet == null) return [];
+    // 没有取件码，但能定位（有货架号 / 柜机）时仍生成一条，交由用户补码。
+    if (shelf == null && cabinet == null) return [];
     return [build(null)];
   }
   return [for (final c in codes) build(c)];
@@ -271,7 +264,7 @@ List<OrderInfo> _parseOrders(List<String> lines) {
 String? matchShelfId(OrderInfo o, StationMap map) {
   for (final s in map.shelves) {
     if (o.shelfType == ShelfType.area) {
-      if (s.type == ShelfType.area && s.label == o.carrier) return s.id;
+      if (s.type == ShelfType.area && s.label == o.cabinetName) return s.id;
     } else {
       if (s.type == o.shelfType && s.number == o.shelfNumber) return s.id;
     }
