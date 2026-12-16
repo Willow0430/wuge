@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
-  "build": 5,
+  "version": "1.0.5",
+  "build": 6,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "应用名称改为「物格」"
+  "note": "修复 OCR 识别时 MLKit 空指针崩溃（R8 混淆 keep 规则）"
 }
