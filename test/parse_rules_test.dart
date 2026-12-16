@@ -114,6 +114,29 @@ void main() {
     final orders = recognizeText('包邮 9.9元 好评返现 爆款热卖', _map());
     expect(orders, isEmpty);
   });
+
+  test('真实截图文本（丰巢快递柜 + 商品广告噪声）', () {
+    final orders = recognizeText(
+      '丰巢快递柜 导航\n'
+      '建筑大学服务中心南侧22号丰巢柜\n'
+      '取件码311810>\n'
+      '中通快递:79167208939596\n'
+      '待取件\n'
+      '大促价¥9.6 已抢12件 ¥19 本店已拼4.1万件\n'
+      '98mm 230mm 65mm',
+      _map(),
+    );
+    expect(orders.length, 1);
+    final o = orders.first.order;
+    expect(o.pickupCode, '311810');
+    expect(o.shelfNumber, 22);
+    expect(o.shelfType, 'hive');
+    expect(o.location, '建筑大学服务中心南侧');
+    expect(o.cabinetName, '丰巢');
+    expect(o.trackingNumber, '79167208939596');
+    expect(o.deliveryStatus, '待取件');
+    expect(orders.first.shelfId, '22');
+  });
 }
 
 StationMap _map() => const StationMap(

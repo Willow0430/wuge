@@ -206,6 +206,21 @@ String? _cleanLocation(String prefix) {
   return s.isEmpty ? null : s;
 }
 
+/// 在文字里找柜机 / 位置关键词，按优先级返回（不按出现顺序）。
+/// 优先级：丰巢/蜂巢 > 京东/顺丰 > 菜鸟驿站/驿站 > 其他柜机。
+String? _findCabinet(String t) {
+  if (t.contains('丰巢')) return '丰巢';
+  if (t.contains('蜂巢')) return '蜂巢';
+  if (t.contains('京东')) return '京东';
+  if (t.contains('顺丰')) return '顺丰';
+  if (t.contains('菜鸟驿站')) return '菜鸟驿站';
+  if (t.contains('驿站')) return '驿站';
+  if (t.contains('快递柜')) return '快递柜';
+  if (t.contains('智能柜')) return '智能柜';
+  if (t.contains('代收点')) return '代收点';
+  return null;
+}
+
 /// 确定货架类型（按柜机 / 位置，不按快递公司）。
 String _determineShelfType(String? cabinet) {
   if (cabinet == '丰巢' || cabinet == '蜂巢') return ShelfType.hive;
@@ -217,7 +232,7 @@ String _determineShelfType(String? cabinet) {
 /// 解析整段 OCR 文本（已按行拆好），返回所有订单。
 List<OrderInfo> _parseOrders(List<String> lines) {
   final t = lines.join('\n');
-  final cabinet = _firstHit(t, _cabinets);
+  final cabinet = _findCabinet(t);
   final shelfType = _determineShelfType(cabinet);
   var shelf = _extractShelf(t);
   final tracking = _extractTrackingNumber(t);
