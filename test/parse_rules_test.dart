@@ -3,123 +3,110 @@ import 'package:wuge/models/station_map.dart';
 import 'package:wuge/services/ocr/parse_rules.dart';
 
 void main() {
-  group('丰巢', () {
-    test('取件码 + 柜号关键词', () {
-      final p = parseLine('【丰巢】取件码 12345678，请到丰巢柜取件');
-      expect(p!.type, ParcelType.hive);
-      expect(p.company, '丰巢');
-      expect(p.pickupCode, '12345678');
-    });
-
-    test('丰巢柜15（数字在后）', () {
-      final p = parseLine('请到丰巢柜15取件，取件码 12345678');
-      expect(p!.type, ParcelType.hive);
-      expect(p.number, 15);
-      expect(p.pickupCode, '12345678');
-    });
-
-    test('15号丰巢柜（数字在前）', () {
-      final p = parseLine('15号丰巢柜');
-      expect(p!.type, ParcelType.hive);
-      expect(p.number, 15);
-    });
-  });
-
-  group('邮政 / 菜鸟驿站', () {
-    test('取件码 31-3-8437 → 31号、3层、8437', () {
-      final p = parseLine('【菜鸟驿站】您的包裹已到，取件码 31-3-8437');
-      expect(p!.type, ParcelType.postal);
-      expect(p.number, 31);
-      expect(p.layer, '3');
-      expect(p.pickupCode, '8437');
-    });
-
-    test('全角破折号变体', () {
-      final p = parseLine('中国邮政 取件码 31—3—8437');
-      expect(p!.type, ParcelType.postal);
-      expect(p.number, 31);
-      expect(p.layer, '3');
-      expect(p.pickupCode, '8437');
-    });
-
-    test('货架关键词', () {
-      final p = parseLine('请到31号货架取件，取件码 31-3-8437');
-      expect(p!.type, ParcelType.postal);
-      expect(p.number, 31);
-    });
-
-    test('纯数字码兜底（无关键词）', () {
-      final p = parseLine('31-3-8437');
-      expect(p!.type, ParcelType.postal);
-      expect(p.number, 31);
-      expect(p.pickupCode, '8437');
+  group('验收示例', () {
+    test('中通 / 22号丰巢柜 / 取件码311810', () {
+      final orders = recognizeText(
+        '中通快递：79167208939596\n'
+        '建筑大学服务中心南侧22号丰巢柜\n'
+        '取件码 311810\n'
+        '待取件',
+        _map(),
+      );
+      expect(orders.length, 1);
+      final o = orders.first.order;
+      expect(o.pickupCode, '311810');
+      expect(o.shelfNumber, 22);
+      expect(o.shelfType, 'hive');
+      expect(o.location, '建筑大学服务中心南侧');
+      expect(o.cabinetName, '丰巢');
+      expect(o.carrier, '中通');
+      expect(o.trackingNumber, '79167208939596');
+      expect(o.deliveryStatus, '待取件');
+      expect(o.confirmationRequired, false);
+      expect(orders.first.shelfId, '22');
     });
   });
 
-  group('京东 / 顺丰', () {
-    test('京东取件码', () {
-      final p = parseLine('京东快递已到，取件码 1234');
-      expect(p!.type, ParcelType.area);
-      expect(p.company, '京东');
-      expect(p.pickupCode, '1234');
+  group('取件码', () {
+    test('取货码关键词', () {
+      final o = recognizeText('取货码 123456', _map()).first.order;
+      expect(o.pickupCode, '123456');
     });
 
-    test('顺丰取件码', () {
-      final p = parseLine('顺丰速运 取货码 5678');
-      expect(p!.type, ParcelType.area);
-      expect(p.company, '顺丰');
-      expect(p.pickupCode, '5678');
-    });
-  });
-
-  group('matchShelfId', () {
-    final map = _tinyMap();
-
-    test('邮政 31 只匹配 postal（内31）', () {
-      final parsed = parseLine('取件码 31-3-8437')!;
-      expect(matchShelfId(parsed, map), '内31');
+    test('分段取件码保留原始字符串', () {
+      final o = recognizeText('取件码 31-3-8437', _map()).first.order;
+      expect(o.pickupCode, '31-3-8437');
     });
 
-    test('丰巢 31 只匹配 hive', () {
-      final parsed = parseLine('31号丰巢柜')!;
-      expect(matchShelfId(parsed, map), 'hive31');
+    test('全角破折号', () {
+      final o = recognizeText('取件码 31—3—8437', _map()).first.order;
+      expect(o.pickupCode, '31—3—8437');
     });
   });
 
-  test('parseAll 多个取件码去重', () {
-    final items = parseAll('取件码 31-3-8437\n取件码 31-3-8437');
-    expect(items.length, 1);
-    expect(items.first.number, 31);
+  group('货架号', () {
+    test('数字在前：15号丰巢柜', () {
+      final o = recognizeText('15号丰巢柜', _map()).first.order;
+      expect(o.shelfNumber, 15);
+      expect(o.shelfType, 'hive');
+    });
+
+    test('数字在后：丰巢柜15', () {
+      final o = recognizeText('请到丰巢柜15取件，取件码 12345678', _map()).first.order;
+      expect(o.shelfNumber, 15);
+      expect(o.shelfType, 'hive');
+    });
+
+    test('从分段取件码第一段推导货架号', () {
+      final o = recognizeText('取件码 31-3-8437', _map()).first.order;
+      expect(o.shelfNumber, 31);
+      expect(o.shelfType, 'postal');
+    });
+  });
+
+  group('快递公司与柜机区分', () {
+    test('京东 → area', () {
+      final r = recognizeText('京东快递 取件码 1234', _map()).first;
+      expect(r.order.carrier, '京东');
+      expect(r.order.shelfType, 'area');
+      expect(r.shelfId, '京东');
+    });
+
+    test('顺丰 → area', () {
+      final r = recognizeText('顺丰速运 取货码 5678', _map()).first;
+      expect(r.order.carrier, '顺丰');
+      expect(r.order.shelfType, 'area');
+      expect(r.shelfId, '顺丰');
+    });
+  });
+
+  test('物流单号不作为取件码', () {
+    final orders = recognizeText(
+      '快递单号 79167208939596\n取件码 311810',
+      _map(),
+    );
+    expect(orders.first.order.trackingNumber, '79167208939596');
+    expect(orders.first.order.pickupCode, '311810');
+  });
+
+  test('无关商品/广告内容被忽略', () {
+    final orders = recognizeText('包邮 9.9元 好评返现 爆款热卖', _map());
+    expect(orders, isEmpty);
   });
 }
 
-StationMap _tinyMap() => const StationMap(
+StationMap _map() => const StationMap(
       name: 'test',
       width: 1000,
       height: 800,
       grid: 5,
       calibrated: false,
       shelves: [
-        Shelf(
-            id: '内31',
-            label: '31',
-            type: 'postal',
-            number: 31,
-            x: 550,
-            y: 410,
-            w: 60,
-            h: 32,
-            verified: true),
-        Shelf(
-            id: 'hive31',
-            label: '31',
-            type: 'hive',
-            number: 31,
-            x: 800,
-            y: 10,
-            w: 200,
-            h: 40,
-            verified: true),
+        Shelf(id: '22', label: '22', type: 'hive', number: 22, x: 0, y: 0, w: 10, h: 10, verified: true),
+        Shelf(id: '15', label: '15', type: 'hive', number: 15, x: 0, y: 0, w: 10, h: 10, verified: true),
+        Shelf(id: '内31', label: '31', type: 'postal', number: 31, x: 0, y: 0, w: 10, h: 10, verified: true),
+        Shelf(id: '京东', label: '京东', type: 'area', number: null, x: 0, y: 0, w: 10, h: 10, verified: true),
+        Shelf(id: '顺丰', label: '顺丰', type: 'area', number: null, x: 0, y: 0, w: 10, h: 10, verified: true),
       ],
       walls: [],
       doors: [],

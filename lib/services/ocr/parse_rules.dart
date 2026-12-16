@@ -1,67 +1,96 @@
+import '../../models/ocr_line.dart';
 import '../../models/station_map.dart';
 
-/// 关键词驱动的取件信息解析。
+/// 一个快递订单的识别结果（订单数据层）。
 ///
-/// 不同快递 App / 短信的截图排版差异很大，因此不用固定格式，而是做关键词识别：
-/// 1. 公司（去哪）：出现「丰巢 / 京东 / 顺丰」等关键词判断类型；其余（邮政、菜鸟、
-///    驿站、中通、圆通、韵达、申通、极兔…）统一进室内「邮政」货架。
-/// 2. 取件码（快递号）：「取件码 / 取货码 / 提货码 / 快递号 / 取件号」后面紧跟的数字。
-/// 3. 货架号（多少号位置）：「X号柜 / X柜 / X号货架 / 货架X」；或取件码第一段
-///    （如 31-3-8437 的 31）。
+/// 字段含义与「物格 WUGE 识别规则」一致：
+/// - pickup_code：取件码 / 快递号
+/// - shelf_number：货架编号（多少号位置）
+/// - shelf_type：hive（丰巢柜）/ postal（驿站货架）/ area（京东·顺丰区）
+/// - location：存放位置描述（如「建筑大学服务中心南侧」）
+/// - cabinet_name：柜机 / 存放类型（丰巢、菜鸟驿站、邮政…）
+/// - carrier：快递公司（中通、圆通、顺丰、京东…）
+/// - tracking_number：物流单号（不参与路线规划）
+/// - delivery_status：送达状态（若图中存在）
+class OrderInfo {
+  final String? pickupCode;
+  final int? shelfNumber;
+  final String? shelfType; // ShelfType.hive / postal / area
+  final String? location;
+  final String? cabinetName;
+  final String? carrier;
+  final String? trackingNumber;
+  final String? deliveryStatus;
 
-enum ParcelType { hive, postal, area }
+  /// 取件码所在行的 OCR 置信度；无法提供时为 null。
+  final double? pickupCodeConfidence;
 
-extension ParcelTypeLabel on ParcelType {
-  String get label => switch (this) {
-        ParcelType.hive => '丰巢',
-        ParcelType.postal => '邮政',
-        ParcelType.area => '区域',
-      };
-}
+  /// 货架编号所在行的 OCR 置信度；无法提供时为 null。
+  final double? shelfNumberConfidence;
 
-/// 一条解析结果。
-class ParsedItem {
-  final ParcelType type;
-  final int? number; // 货架号 / 柜号（多少号位置）
-  final String? layer; // 层数（可选，取件码第二段）
-  final String? pickupCode; // 取件码 / 快递号（最后一段数字）
-  final String? company; // 快递公司
-  final String source; // 命中的原始文本
+  /// 是否缺少关键信息、需要用户确认。
+  final bool confirmationRequired;
 
-  const ParsedItem({
-    required this.type,
-    required this.number,
-    required this.layer,
-    required this.pickupCode,
-    required this.company,
+  /// 命中的原始文本（用于展示 / 兜底）。
+  final String source;
+
+  const OrderInfo({
+    this.pickupCode,
+    this.shelfNumber,
+    this.shelfType,
+    this.location,
+    this.cabinetName,
+    this.carrier,
+    this.trackingNumber,
+    this.deliveryStatus,
+    this.pickupCodeConfidence,
+    this.shelfNumberConfidence,
+    this.confirmationRequired = false,
     required this.source,
   });
-
-  @override
-  String toString() =>
-      'ParsedItem(${type.label}, num=$number, layer=$layer, code=$pickupCode, company=$company)';
 }
 
-/// 匹配后的条目（含货架）。
-class RecognizedItem {
-  final ParsedItem item;
-  final String? shelfId; // 匹配到的货架 id；null = 未匹配（进"未识别"）
-  const RecognizedItem(this.item, this.shelfId);
+/// 识别 + 匹配货架后的结果（路线数据层的入口）。
+class RecognizedOrder {
+  final OrderInfo order;
+  final String? shelfId; // 匹配到的货架 id；null = 未匹配
+  const RecognizedOrder(this.order, this.shelfId);
 
   bool get matched => shelfId != null;
 }
 
 // ---------- 关键词表 ----------
 
-/// 数字组之间的分隔符：中英文连字符、点、下划线、空格等（OCR 常把 - 认成这些）。
+/// 数字 / 字母数字串之间的分隔符（OCR 常把 - 认成这些）。
 const _sep = r'[\s\-－—–·•.、＿_~～]+';
 
-/// 取件码关键词：后面紧跟数字。
-const _codeKeywords = ['取件码', '取货码', '提货码', '快递号', '取件号'];
+/// 取件码关键词（后跟数字 / 字母数字串）。
+const _codeKeywords = ['取件密码', '取件码', '取货码', '提货码', '开柜码', '柜机密码'];
+
+/// 「验证码」仅在取件语境下兜底使用，避免把登录验证码当取件码。
+const _codeKeywordFallback = '验证码';
+
+/// 物流单号关键词。
+const _trackingKeywords = ['快递单号', '物流单号', '运单号', '快递编号', '物流追踪'];
+
+/// 快递公司。
+const _carriers = [
+  '顺丰', '京东', '中通', '圆通', '申通', '韵达', '极兔', '百世',
+  '邮政', 'EMS', '德邦', '天天', '优速', '安能',
+];
+
+/// 柜机 / 存放类型。
+const _cabinets = ['丰巢', '蜂巢', '菜鸟驿站', '驿站', '快递柜', '智能柜', '邮政', '代收点'];
+
+/// 送达状态。
+const _statuses = ['待取件', '待领取', '已送达', '已签收', '已取件', '派送中', '已入库'];
 
 /// 货架号两种形态：数字在前 / 数字在后。
-final _shelfNumFirst = RegExp(r'(\d+)\s*[号#]?\s*(?:丰巢)?(?:柜|货架|格口)');
-final _shelfNumLast = RegExp(r'(?:丰巢柜|货架|丰巢)\s*[号#]?\s*(\d+)');
+final _shelfNumFirst = RegExp(r'(\d+)\s*[号#]?\s*(?:丰巢|蜂巢)?\s*(?:柜|货架|架|驿站|格口)');
+final _shelfNumLast = RegExp(r'(?:丰巢|蜂巢)?(?:柜|货架|架)\s*[号#]?\s*(\d+)');
+
+/// 取件码的值：字母数字组，组间可用分隔符。
+const _codeValuePattern = r'[A-Za-z0-9]+(?:' + _sep + r'[A-Za-z0-9]+){0,3}';
 
 /// 全角数字 → 半角（OCR 可能输出 ３１ 而不是 31）。
 String _normalize(String s) {
@@ -75,146 +104,194 @@ String _normalize(String s) {
   return sb.toString();
 }
 
-/// 识别快递公司，返回 (类型, 公司名)。
-(ParcelType, String) _detectCompany(String t) {
-  if (t.contains('丰巢')) return (ParcelType.hive, '丰巢');
-  if (t.contains('京东')) return (ParcelType.area, '京东');
-  if (t.contains('顺丰')) return (ParcelType.area, '顺丰');
-  // 其余（邮政 / 菜鸟 / 驿站 / 中通 / 圆通 / 韵达 / 申通 / 极兔…）都进室内邮政货架。
-  return (ParcelType.postal, '驿站');
-}
-
-/// 是否含任一公司/快递关键词（用于兜底判断是否真的是一段取件通知）。
-bool _hasCompanyKeyword(String t) =>
-    t.contains('丰巢') ||
-    t.contains('京东') ||
-    t.contains('顺丰') ||
-    t.contains('邮政') ||
-    t.contains('菜鸟') ||
-    t.contains('驿站') ||
-    t.contains('快递') ||
-    t.contains('包裹') ||
-    t.contains('中通') ||
-    t.contains('圆通') ||
-    t.contains('韵达') ||
-    t.contains('申通') ||
-    t.contains('极兔') ||
-    t.contains('百世') ||
-    t.contains('EMS');
-
-/// 提取所有「取件码」关键词后面的数字串（可含连字符）。
-List<String> _extractCodes(String t) {
-  final codes = <String>[];
-  for (final kw in _codeKeywords) {
-    for (final m in kw.allMatches(t)) {
-      final rest = t.substring(m.end);
-      final cm = RegExp(r'(\d+(?:' + _sep + r'\d+){0,3})').firstMatch(rest);
-      if (cm != null) codes.add(cm.group(1)!);
+/// 在 [keywords] 里找最早出现的一个。
+String? _firstHit(String t, List<String> keywords) {
+  String? best;
+  var bestIdx = 1 << 30;
+  for (final k in keywords) {
+    final i = t.indexOf(k);
+    if (i >= 0 && i < bestIdx) {
+      best = k;
+      bestIdx = i;
     }
   }
-  // 去重保序
+  return best;
+}
+
+/// 从 [s] 开头（跳过冒号与空白）取一个匹配 [valueRe] 的值；不匹配返回 null。
+/// 只做「前缀匹配」，避免把关键词后面很远的无关数字误当作值。
+String? _anchoredValue(String s, RegExp valueRe) {
+  final m = valueRe.matchAsPrefix(s);
+  final v = m?.group(1)?.trim();
+  return (v == null || v.isEmpty) ? null : v;
+}
+
+/// 提取所有取件码（逐行 + 下一行兜底）。
+List<String> _extractPickupCodes(List<String> lines) {
+  final valueRe = RegExp(r'[：:]*\s*(' + _codeValuePattern + r')');
+  final wholeLineRe = RegExp(r'^' + _codeValuePattern + r'$');
+  final codes = <String>[];
+
+  void collect(String kw) {
+    for (var i = 0; i < lines.length; i++) {
+      final idx = lines[i].indexOf(kw);
+      if (idx < 0) continue;
+      final rest = lines[i].substring(idx + kw.length);
+      final code = _anchoredValue(rest, valueRe);
+      if (code != null) {
+        codes.add(code);
+        continue;
+      }
+      // 关键词在行尾，值独占下一行（如「取件码\n311810」）。
+      if (i + 1 < lines.length) {
+        final next = lines[i + 1].trim();
+        if (wholeLineRe.hasMatch(next)) codes.add(next);
+      }
+    }
+  }
+
+  for (final kw in _codeKeywords) {
+    collect(kw);
+  }
+  if (codes.isEmpty) collect(_codeKeywordFallback);
+
   final seen = <String>{};
   return codes.where(seen.add).toList();
 }
 
-/// 兜底：没有取件码关键词时，找「数字-数字-数字」这种像取件码的模式。
-String? _fallbackCode(String t) {
-  final m = RegExp(r'(\d+' + _sep + r'\d+' + _sep + r'\d+)').firstMatch(t);
+/// 提取物流单号（只用于信息区分，不进入路线）。
+String? _extractTrackingNumber(String t) {
+  final valueRe = RegExp(r'[：:]*\s*(\d{6,})');
+  for (final kw in _trackingKeywords) {
+    final i = t.indexOf(kw);
+    if (i >= 0) {
+      final code = _anchoredValue(t.substring(i + kw.length), valueRe);
+      if (code != null) return code;
+    }
+  }
+  // 「中通快递：79167208939596」这种公司名 + 长数字的形式。
+  final m = RegExp(
+    r'(?:中通|圆通|申通|韵达|顺丰|京东|极兔|百世|邮政|德邦|天天|优速|安能)'
+    r'\s*快递\s*[：:]?\s*(\d{8,})',
+  ).firstMatch(t);
   return m?.group(1);
 }
 
-/// 把取件码按分隔符拆成数字段。
-List<String> _splitCode(String code) =>
-    code.split(RegExp(_sep)).where((s) => s.isNotEmpty).toList();
-
-/// 提取货架号（多少号位置）：
-/// 1) 「X号柜 / X柜 / X号货架 / 货架X / X号丰巢柜 / 丰巢柜X」；
-/// 2) 取件码第一段（如 31-3-8437 的 31）。
-int? _extractShelfNumber(String t, String? code) {
+/// 提取货架号与其所在行的位置描述。
+(int, String?)? _extractShelf(String t) {
   final m1 = _shelfNumFirst.firstMatch(t);
-  if (m1 != null) return int.tryParse(m1.group(1)!);
   final m2 = _shelfNumLast.firstMatch(t);
-  if (m2 != null) return int.tryParse(m2.group(1)!);
-  if (code != null) {
-    final parts = _splitCode(code);
-    if (parts.length >= 2) return int.tryParse(parts.first);
+  Match? m;
+  int number;
+  if (m1 != null) {
+    m = m1;
+    number = int.parse(m1.group(1)!);
+  } else if (m2 != null) {
+    m = m2;
+    number = int.parse(m2.group(1)!);
+  } else {
+    return null;
   }
-  return null;
+
+  // 位置：货架号所在行、匹配位置之前的文本。
+  final lineStart = t.lastIndexOf('\n', m.start);
+  final prefix = t.substring(lineStart + 1, m.start);
+  final location = _cleanLocation(prefix);
+  return (number, location);
 }
 
-/// 从整段 OCR 文本解析出所有条目。
-List<ParsedItem> parseAll(String text) {
-  final t = _normalize(text).trim();
-  if (t.isEmpty) return [];
-
-  final (type, company) = _detectCompany(t);
-
-  var codes = _extractCodes(t);
-  if (codes.isEmpty) {
-    final fb = _fallbackCode(t);
-    if (fb != null) codes = [fb];
+/// 清洗位置描述：去掉公司 / 柜机 / 快递等词与标点。
+String? _cleanLocation(String prefix) {
+  var s = prefix;
+  for (final k in [..._carriers, ..._cabinets, '快递', '物流', '取件', '包裹']) {
+    s = s.replaceAll(k, ' ');
   }
+  s = s.replaceAll(RegExp(r'[\s，,。．:：、·•—\-－＿_~～]+'), ' ');
+  s = s.trim();
+  return s.isEmpty ? null : s;
+}
 
-  final items = <ParsedItem>[];
-  if (codes.isEmpty) {
-    // 没有取件码：靠「公司关键词 + 柜号」也能定位。
-    final number = _extractShelfNumber(t, null);
-    if (number == null && !_hasCompanyKeyword(t)) return [];
-    items.add(ParsedItem(
-      type: type,
-      number: number,
-      layer: null,
-      pickupCode: null,
-      company: company,
-      source: t,
-    ));
-  } else {
-    for (final code in codes) {
-      final segs = _splitCode(code);
-      items.add(ParsedItem(
-        type: type,
-        number: _extractShelfNumber(t, code),
-        layer: segs.length >= 3 ? segs[1] : null,
-        pickupCode: segs.isEmpty ? null : segs.last,
-        company: company,
-        source: t,
-      ));
+/// 确定货架类型。
+String _determineShelfType(String? carrier, String? cabinet) {
+  if (carrier == '京东') return ShelfType.area;
+  if (carrier == '顺丰') return ShelfType.area;
+  if (cabinet == '丰巢' || cabinet == '蜂巢') return ShelfType.hive;
+  return ShelfType.postal;
+}
+
+/// 解析整段 OCR 文本（已按行拆好），返回所有订单。
+List<OrderInfo> _parseOrders(List<String> lines) {
+  final t = lines.join('\n');
+  final carrier = _firstHit(t, _carriers);
+  final cabinet = _firstHit(t, _cabinets);
+  final shelfType = _determineShelfType(carrier, cabinet);
+  var shelf = _extractShelf(t);
+  final tracking = _extractTrackingNumber(t);
+  final status = _firstHit(t, _statuses);
+  final codes = _extractPickupCodes(lines);
+
+  // 没有「X号柜/货架」等显式货架号时，从分段取件码第一段推导
+  // （如 31-3-8437 的 31 号货架）。
+  if (shelf == null && codes.isNotEmpty) {
+    final segs =
+        codes.first.split(RegExp(_sep)).where((s) => s.isNotEmpty).toList();
+    if (segs.length >= 2) {
+      final n = int.tryParse(segs.first);
+      if (n != null) shelf = (n, null);
     }
   }
-  return items;
-}
 
-/// 解析单行文本（兼容旧调用），未识别返回 null。
-ParsedItem? parseLine(String line) {
-  final items = parseAll(line);
-  return items.isEmpty ? null : items.first;
+  OrderInfo build(String? code) => OrderInfo(
+        pickupCode: code,
+        shelfNumber: shelf?.$1,
+        shelfType: shelfType,
+        location: shelf?.$2,
+        cabinetName: cabinet,
+        carrier: carrier,
+        trackingNumber: tracking,
+        deliveryStatus: status,
+        confirmationRequired:
+            code == null || (shelfType != ShelfType.area && shelf?.$1 == null),
+        source: t,
+      );
+
+  if (codes.isEmpty) {
+    // 没有取件码，但能定位（有货架号 / 公司 / 柜机）时仍生成一条，交由用户补码。
+    if (shelf == null && carrier == null && cabinet == null) return [];
+    return [build(null)];
+  }
+  return [for (final c in codes) build(c)];
 }
 
 /// 根据类型 + 编号匹配货架。
 ///
 /// - hive N → 建筑外 type=hive 且 number=N 的货架。
-/// - postal N → type=postal 且 number=N 的货架（即建筑内的 "内N"）。
-/// - area(京东/顺丰) → id 为 "京东" / "顺丰" 的区域。
-String? matchShelfId(ParsedItem item, StationMap map) {
+/// - postal N → type=postal 且 number=N 的货架（即建筑内「内N」）。
+/// - area(京东/顺丰) → id 为「京东」/「顺丰」的区域。
+String? matchShelfId(OrderInfo o, StationMap map) {
   for (final s in map.shelves) {
-    switch (item.type) {
-      case ParcelType.hive:
-        if (s.type == ShelfType.hive && s.number == item.number) return s.id;
-        break;
-      case ParcelType.postal:
-        if (s.type == ShelfType.postal && s.number == item.number) return s.id;
-        break;
-      case ParcelType.area:
-        if (s.type == ShelfType.area && s.label == item.company) return s.id;
-        break;
+    if (o.shelfType == ShelfType.area) {
+      if (s.type == ShelfType.area && s.label == o.carrier) return s.id;
+    } else {
+      if (s.type == o.shelfType && s.number == o.shelfNumber) return s.id;
     }
   }
   return null;
 }
 
-/// 一次性解析并匹配，返回带货架的条目列表。
-List<RecognizedItem> recognize(String text, StationMap map) {
-  return parseAll(text)
-      .map((item) => RecognizedItem(item, matchShelfId(item, map)))
-      .toList();
+/// 一次性解析并匹配，返回带货架的订单列表。
+List<RecognizedOrder> recognize(List<OcrLine> lines, StationMap map) {
+  final normalized = [
+    for (final l in lines) _normalize(l.text).trim(),
+  ]..removeWhere((s) => s.isEmpty);
+  if (normalized.isEmpty) return [];
+
+  return [
+    for (final o in _parseOrders(normalized))
+      RecognizedOrder(o, matchShelfId(o, map)),
+  ];
 }
+
+/// 兼容旧调用：纯文本识别（把整段文字当作一行处理）。
+List<RecognizedOrder> recognizeText(String text, StationMap map) =>
+    recognize([OcrLine.text(text)], map);

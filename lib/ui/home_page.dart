@@ -118,7 +118,7 @@ class _HomePageState extends State<HomePage> {
       _snack('请先选择起点和终点');
       return;
     }
-    final ids = [for (final it in _state.items) it.shelfId];
+    final ids = {for (final it in _state.items) it.shelfId}.toList();
     if (ids.isEmpty) {
       _snack('请先在地图上点选货架');
       return;
@@ -157,10 +157,10 @@ class _HomePageState extends State<HomePage> {
       final files = await _picker.pickMultiImage();
       if (files.isEmpty) return;
       setState(() => _busy = true);
-      final recognized = <RecognizedItem>[];
+      final recognized = <RecognizedOrder>[];
       for (final f in files) {
-        final text = await _ocr.recognizeText(f.path);
-        recognized.addAll(recognize(text, map));
+        final lines = await _ocr.recognizeLines(f.path);
+        recognized.addAll(recognize(lines, map));
       }
       final deduped = _dedupe(recognized);
       if (!mounted) return;
@@ -188,17 +188,15 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  List<RecognizedItem> _dedupe(List<RecognizedItem> list) {
-    final seenShelf = <String>{};
-    final seenSource = <String>{};
-    final out = <RecognizedItem>[];
+  List<RecognizedOrder> _dedupe(List<RecognizedOrder> list) {
+    final seen = <String>{};
+    final out = <RecognizedOrder>[];
     for (final r in list) {
-      if (r.matched) {
-        if (!seenShelf.add(r.shelfId!)) continue;
-      } else {
-        if (!seenSource.add(r.item.source)) continue;
-      }
-      out.add(r);
+      // 同一货架 + 同一取件码去重；不同取件码（同货架多个快递）保留。
+      final key = r.matched
+          ? '${r.shelfId}|${r.order.pickupCode}'
+          : 'u|${r.order.source}';
+      if (seen.add(key)) out.add(r);
     }
     return out;
   }
@@ -359,8 +357,8 @@ class _HomePageState extends State<HomePage> {
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: InputChip(
-                            label: Text(_shelfLabel(it.shelfId)),
-                            onDeleted: () => _state.removeItem(it.shelfId),
+                            label: Text(_itemLabel(it)),
+                            onDeleted: () => _state.removeItem(it.id),
                           ),
                         ),
                     ],
@@ -418,6 +416,12 @@ class _HomePageState extends State<HomePage> {
   String _shelfLabel(String id) {
     final s = _map?.shelfById(id);
     return s?.label ?? id;
+  }
+
+  String _itemLabel(PickupItem it) {
+    final label = _shelfLabel(it.shelfId);
+    final code = it.pickupCode;
+    return code == null || code.isEmpty ? label : '$label · $code';
   }
 }
 
