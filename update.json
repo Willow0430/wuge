@@ -1,6 +1,6 @@
 {
-  "version": "1.0.3",
-  "build": 4,
+  "version": "1.0.4",
+  "build": 5,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "OCR 改为关键词+语义分类：区分取件码/货架号/物流单号/快递公司；确认页支持编辑与手动添加"
+  "note": "应用名称改为「物格」"
 }
