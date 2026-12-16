@@ -1,6 +1,6 @@
 {
-  "version": "1.0.7",
-  "build": 8,
+  "version": "1.0.8",
+  "build": 9,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "丰巢/蜂巢优先级最高；物流单号支持「快递包裹」写法；修复 MLKit 识别崩溃"
+  "note": "建筑改为右侧无限延长：删除东墙，南北墙向右拉满，西墙保留"
 }
