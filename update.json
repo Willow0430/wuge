@@ -1,6 +1,6 @@
 {
-  "version": "1.0.6",
-  "build": 7,
+  "version": "1.0.7",
+  "build": 8,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "去向改由柜机/位置判断：丰巢→户外柜、菜鸟驿站→驿站货架，不再按快递公司判断"
+  "note": "丰巢/蜂巢优先级最高；物流单号支持「快递包裹」写法；修复 MLKit 识别崩溃"
 }
