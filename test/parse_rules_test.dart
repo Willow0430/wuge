@@ -137,6 +137,28 @@ void main() {
     expect(o.deliveryStatus, '待取件');
     expect(orders.first.shelfId, '22');
   });
+
+  test('真实截图文本（建大七舍菜鸟驿站 + 邮政快递包裹）', () {
+    final orders = recognizeText(
+      '已签收\n'
+      '取件码31-3-8437\n'
+      '当天取走逾期三日未取原路退回建大七舍菜鸟驿站拼多多店\n'
+      '邮政快递包裹:9841793238437\n'
+      '订单编号:261207-360584374...0877\n'
+      '收货地址:辽宁省沈阳市浑南区浑南东路9展开\n'
+      '大促价¥8.49 已抢23件 ¥2.99',
+      _map(),
+    );
+    expect(orders.length, 1);
+    final o = orders.first.order;
+    expect(o.pickupCode, '31-3-8437');
+    expect(o.shelfNumber, 31);
+    expect(o.shelfType, 'postal');
+    expect(o.cabinetName, '菜鸟驿站');
+    expect(o.trackingNumber, '9841793238437');
+    expect(o.deliveryStatus, '已签收');
+    expect(orders.first.shelfId, '内31');
+  });
 }
 
 StationMap _map() => const StationMap(
