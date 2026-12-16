@@ -256,7 +256,7 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('物格 沈阳建筑'),
+        title: const Text('物格'),
         actions: [
           IconButton(
             icon: const Icon(Icons.system_update_alt),

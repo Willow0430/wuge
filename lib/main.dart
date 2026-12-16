@@ -25,7 +25,7 @@ class _WugeAppState extends State<WugeApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '物格 沈阳建筑',
+      title: '物格',
       debugShowCheckedModeBanner: false,
       themeMode: _mode,
       theme: ThemeData(
