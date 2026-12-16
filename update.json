@@ -1,6 +1,6 @@
 {
-  "version": "1.0.5",
-  "build": 6,
+  "version": "1.0.6",
+  "build": 7,
   "url": "https://github.com/Willow0430/wuge/releases/download/latest/wuge-release.apk",
-  "note": "修复 OCR 识别时 MLKit 空指针崩溃（R8 混淆 keep 规则）"
+  "note": "去向改由柜机/位置判断：丰巢→户外柜、菜鸟驿站→驿站货架，不再按快递公司判断"
 }
